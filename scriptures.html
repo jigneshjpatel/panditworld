@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shastra • PANDIT</title><link rel="stylesheet" href="styles.css"></head><body>
+<div class="topline"></div>
+<header><div class="bar">
+<a class="brand" href="index.html"><img class="logo" src="assets/pandit-logo.png" alt="PANDIT"><div class="brandtext"><strong>PANDIT</strong><span>Hindu Knowledge Library</span></div></a>
+<nav><a href="index.html">Home</a><a href="scriptures.html">Shastra</a><a href="articles.html">Articles</a><a href="dictionary.html">Dictionary</a><a class="editor-link" href="editor.html">Editor</a></nav>
+</div></header>
+
+<main><div class="kicker">Unicode Scripture Library</div><h1 class="page-title">Shastra</h1><p class="sub">Browse verified scripture by canonical passage, switch languages, and listen to the selected language.</p>
+<div class="toolbar"><select id="workSel" class="select"></select><select id="langSel" class="select"></select><button class="button secondary" id="speakBtn">▶ Read Aloud</button><button class="button secondary" id="stopBtn">■ Stop</button><select id="rateSel" class="select"><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></div>
+<div class="layout"><aside class="panel"><h3>Passages</h3><div id="plist" class="list">Loading…</div></aside><section class="panel"><div id="reader">Select a scripture.</div><div class="read-controls"><button class="button secondary" id="prevBtn">← Previous</button><button class="button secondary" id="nextBtn">Next →</button></div></section></div>
+<div class="status" style="margin-top:16px">Read-aloud uses the voices installed in your browser/device. Sanskrit pronunciation quality will depend on the available voice; trusted recorded recitation can be added later.</div>
+</main><footer>PANDIT</footer>
+<script src="config.js"></script><script src="common.js"></script><script>
+let works=[],passages=[],idx=0,lang='gu';
+const locales={gu:'gu-IN',hi:'hi-IN',sa:'sa-IN',en:'en-US'};
+async function init(){
+ try{
+ works=await api('works?select=id,canonical_title,description&verified=eq.true&order=canonical_title.asc');
+ workSel.innerHTML=works.map(w=>`<option value="${w.id}">${esc(w.canonical_title)}</option>`).join('');
+ const requested=new URLSearchParams(location.search).get('work');if(requested){const w=works.find(x=>x.canonical_title.toLowerCase()===requested);if(w)workSel.value=w.id}
+ await loadWork();
+ }catch(e){reader.innerHTML=`<div class="status bad">${esc(e.message)}</div>`}
+}
+async function loadWork(){
+ const wid=workSel.value;
+ passages=await api(`passages?select=id,passage_key,ordinal,canonical_reference,passage_texts(language_code,text_content)&work_id=eq.${wid}&order=ordinal.asc`);
+ const langs=[...new Set(passages.flatMap(p=>(p.passage_texts||[]).map(t=>t.language_code)))];
+ langSel.innerHTML=langs.map(l=>`<option value="${l}">${l==='gu'?'ગુજરાતી':l==='hi'?'हिन्दी':l==='sa'?'संस्कृत':'English'}</option>`).join('');
+ lang=langs.includes('gu')?'gu':langs[0];langSel.value=lang;idx=0;renderList();renderPassage();
+}
+function renderList(){plist.innerHTML=passages.map((p,i)=>`<button class="${i===idx?'active':''}" onclick="idx=${i};renderList();renderPassage()">${esc(p.canonical_reference)}</button>`).join('')}
+function currentText(){const p=passages[idx];return (p?.passage_texts||[]).find(t=>t.language_code===lang)?.text_content||''}
+function renderPassage(){const p=passages[idx];if(!p)return;const tx=currentText();reader.innerHTML=`<div class="reference">${esc(p.canonical_reference)}</div><div class="scripture-text">${esc(tx||'Text not available in this language.')}</div>`}
+function speak(){speechSynthesis.cancel();const t=currentText();if(!t)return;const u=new SpeechSynthesisUtterance(t);u.lang=locales[lang]||'en-US';u.rate=parseFloat(rateSel.value);speechSynthesis.speak(u)}
+workSel.onchange=loadWork;langSel.onchange=()=>{lang=langSel.value;renderPassage()};speakBtn.onclick=speak;stopBtn.onclick=()=>speechSynthesis.cancel();
+prevBtn.onclick=()=>{if(idx>0){idx--;renderList();renderPassage()}};nextBtn.onclick=()=>{if(idx<passages.length-1){idx++;renderList();renderPassage()}};
+init();
+</script></body></html>

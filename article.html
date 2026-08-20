@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Article • PANDIT</title><link rel="stylesheet" href="styles.css"></head><body>
+<div class="topline"></div>
+<header><div class="bar">
+<a class="brand" href="index.html"><img class="logo" src="assets/pandit-logo.png" alt="PANDIT"><div class="brandtext"><strong>PANDIT</strong><span>Hindu Knowledge Library</span></div></a>
+<nav><a href="index.html">Home</a><a href="scriptures.html">Shastra</a><a href="articles.html">Articles</a><a href="dictionary.html">Dictionary</a><a class="editor-link" href="editor.html">Editor</a></nav>
+</div></header>
+
+<main><div id="article"><div class="panel">Loading article…</div></div></main><footer>PANDIT</footer>
+<script src="config.js"></script><script src="common.js"></script><script>
+const slug=new URLSearchParams(location.search).get('slug')||'bhagwan-shree-swaminarayan';let STATE={lang:'en',article:null,versions:{},sections:{},facts:{}};
+async function load(){
+ try{
+  const a=(await api(`articles?select=id,slug,canonical_topic,lead_summary&slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`))[0];if(!a)throw Error('Article not found');
+  STATE.article=a;
+  const vs=await api(`article_versions?select=id,language_code,title,version_no&article_id=eq.${a.id}&order=version_no.desc`);
+  for(const v of vs)if(!STATE.versions[v.language_code])STATE.versions[v.language_code]=v;
+  const fs=await api(`article_facts?select=id,language_code,fact_group,fact_key,label,value,ordinal&article_id=eq.${a.id}&order=ordinal.asc`);
+  for(const f of fs)(STATE.facts[f.language_code]??=[]).push(f);
+  await Promise.all(Object.values(STATE.versions).map(async v=>STATE.sections[v.language_code]=await api(`article_sections?select=id,heading,body,ordinal&article_version_id=eq.${v.id}&order=ordinal.asc`)));
+  render();
+ }catch(e){document.getElementById('article').innerHTML=`<div class="status bad">${esc(e.message)}</div>`}
+}
+function render(){
+ const l=STATE.lang,v=STATE.versions[l]||STATE.versions.en;if(!v)return;
+ const facts=STATE.facts[l]||[],secs=STATE.sections[l]||[];
+ document.title=v.title+' • PANDIT';
+ document.getElementById('article').innerHTML=`
+ <div class="kicker">Bhagwan &amp; Avatars</div><h1 class="page-title">${esc(v.title)}</h1>
+ <p class="sub">${esc(STATE.article.lead_summary||'Source-backed PANDIT article')}</p>
+ <div class="langtabs">${Object.keys(STATE.versions).map(x=>`<button class="${x===l?'active':''}" onclick="STATE.lang='${x}';render()">${x==='gu'?'ગુજરાતી':x==='hi'?'हिन्दी':x==='sa'?'संस्कृत':'English'}</button>`).join('')}</div>
+ <div class="layout"><aside class="panel"><h2>${l==='gu'?'મુખ્ય માહિતી':'At a Glance'}</h2><div class="facts">${facts.map(f=>`<div class="fact"><label>${esc(f.label)}</label><div>${esc(f.value)}</div></div>`).join('')}</div></aside>
+ <article class="panel"><h2>${l==='gu'?'લેખ':'Article'}</h2><div class="article-body">${secs.map(s=>`${s.heading?`<h3>${esc(s.heading)}</h3>`:''}<p>${esc(s.body)}</p>`).join('')}</div></article></div>`;
+}
+load();
+</script></body></html>

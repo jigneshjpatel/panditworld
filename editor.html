@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PANDIT Editor</title><link rel="stylesheet" href="styles.css"></head><body>
+<div class="topline"></div>
+<header><div class="bar">
+<a class="brand" href="index.html"><img class="logo" src="assets/pandit-logo.png" alt="PANDIT"><div class="brandtext"><strong>PANDIT</strong><span>Hindu Knowledge Library</span></div></a>
+<nav><a href="index.html">Home</a><a href="scriptures.html">Shastra</a><a href="articles.html">Articles</a><a href="dictionary.html">Dictionary</a><a class="editor-link" href="editor.html">Editor</a></nav>
+</div></header>
+
+<main>
+<div id="authBox" class="modalish">
+<div class="kicker">Private Administration</div><h2 style="font:700 30px Georgia,serif;color:var(--maroon2)">PANDIT Article Editor</h2>
+<p class="sub">Sign in with your Supabase PANDIT editor account. The first account must claim editor access once using the setup code.</p>
+<div class="field"><label>Email</label><input id="email" class="input" type="email"></div>
+<div class="field"><label>Password</label><input id="password" class="input" type="password"></div>
+<div class="actions"><button class="button" id="signIn">Sign In</button><button class="button secondary" id="signUp">Create Account</button></div>
+<div id="authMsg" style="margin-top:12px"></div>
+</div>
+
+<div id="claimBox" class="modalish hidden">
+<h2 style="font:700 28px Georgia,serif;color:var(--maroon2)">Authorize this editor</h2><p class="sub">Enter the one-time PANDIT editor setup code.</p>
+<input id="claimCode" class="input" type="password" placeholder="PANDIT-…"><div class="actions"><button class="button" id="claimBtn">Authorize</button></div><div id="claimMsg"></div>
+</div>
+
+<div id="cms" class="hidden">
+<div class="kicker">Private CMS</div><h1 class="page-title">Article Editor</h1>
+<div class="editor-shell">
+<aside class="editor-sidebar"><strong>Articles</strong><div id="articleList" style="margin-top:10px"></div><hr style="border-color:rgba(255,255,255,.15)"><button id="logoutBtn">Sign Out</button></aside>
+<section class="editor-main">
+<div id="emptyEditor" class="sub">Select an article to edit.</div>
+<div id="editForm" class="hidden">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><div><div class="kicker">Editing</div><h2 id="topic" style="font:700 28px Georgia,serif;color:var(--maroon2);margin:5px 0"></h2></div><div id="saveStatus"></div></div>
+<div class="langtabs" id="editLangTabs"></div>
+<div class="field"><label>Article Title</label><input id="articleTitle" class="input"></div>
+<h3>Quick Facts</h3><div id="factsEditor"></div><button class="button secondary" id="addFact">+ Add Fact</button>
+<h3 style="margin-top:24px">Article Sections</h3><div id="sectionsEditor"></div><button class="button secondary" id="addSection">+ Add Section</button>
+<div class="field" style="margin-top:18px"><label>Revision Note</label><input id="revisionNote" class="input" placeholder="What did you change?"></div>
+<div class="actions"><button class="button" id="saveBtn">Save to Database</button><button class="button secondary" id="previewBtn">Open Published Preview</button></div>
+<div class="status" style="margin-top:14px">Every save creates a database snapshot of the previous English/Gujarati content before changes are applied.</div>
+</div></section></div></div>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script>
+let token=localStorage.getItem('pandit_token')||'', currentArticle=null,currentLang='en',versions={},facts={},sections={};
+function authHeaders(){return {'apikey':CFG.ANON_KEY,'Authorization':'Bearer '+token,'Content-Type':'application/json'}}
+async function authCall(path,body){
+ const r=await fetch(CFG.SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{'apikey':CFG.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.error_description||j.message||'Authentication failed');return j;
+}
+async function rest(path,opts={}){const r=await fetch(CFG.SUPABASE_URL+'/rest/v1/'+path,{...opts,headers:{...authHeaders(),...(opts.headers||{})}});const t=await r.text();if(!r.ok)throw Error(t);return t?JSON.parse(t):null}
+async function checkEditor(){
+ if(!token)return false;try{const x=await rest('editor_users?select=user_id,role');if(x.length){showCMS();return true}showClaim();return false}catch(e){localStorage.removeItem('pandit_token');token='';showAuth();return false}
+}
+function showAuth(){authBox.classList.remove('hidden');claimBox.classList.add('hidden');cms.classList.add('hidden')}
+function showClaim(){authBox.classList.add('hidden');claimBox.classList.remove('hidden');cms.classList.add('hidden')}
+async function showCMS(){authBox.classList.add('hidden');claimBox.classList.add('hidden');cms.classList.remove('hidden');await loadArticles()}
+signIn.onclick=async()=>{try{const x=await authCall('token?grant_type=password',{email:email.value,password:password.value});token=x.access_token;localStorage.setItem('pandit_token',token);await checkEditor()}catch(e){authMsg.innerHTML=`<div class="status bad">${esc(e.message)}</div>`}};
+signUp.onclick=async()=>{try{await authCall('signup',{email:email.value,password:password.value});authMsg.innerHTML='<div class="status ok">Account created. If email confirmation is enabled, confirm your email, then Sign In.</div>'}catch(e){authMsg.innerHTML=`<div class="status bad">${esc(e.message)}</div>`}};
+claimBtn.onclick=async()=>{try{await rest('rpc/claim_pandit_editor_access',{method:'POST',body:JSON.stringify({p_code:claimCode.value})});await showCMS()}catch(e){claimMsg.innerHTML=`<div class="status bad">${esc(e.message)}</div>`}};
+logoutBtn.onclick=()=>{localStorage.removeItem('pandit_token');token='';location.reload()};
+async function loadArticles(){const a=await rest('articles?select=id,slug,canonical_topic,status&order=canonical_topic.asc');articleList.innerHTML=a.map(x=>`<button onclick="loadArticle('${x.id}')">${esc(x.canonical_topic)} <small>(${esc(x.status)})</small></button>`).join('')}
+async function loadArticle(id){
+ const a=(await rest(`articles?select=id,slug,canonical_topic,status&id=eq.${id}`))[0];currentArticle=a;
+ const vs=await rest(`article_versions?select=id,language_code,title,version_no,review_status&article_id=eq.${id}&order=version_no.desc`);versions={};for(const v of vs)if(!versions[v.language_code])versions[v.language_code]=v;
+ const fs=await rest(`article_facts?select=id,language_code,fact_group,fact_key,label,value,ordinal&article_id=eq.${id}&order=ordinal.asc`);facts={};for(const f of fs)(facts[f.language_code]??=[]).push(f);
+ sections={};await Promise.all(Object.values(versions).map(async v=>sections[v.language_code]=await rest(`article_sections?select=id,heading,body,ordinal&article_version_id=eq.${v.id}&order=ordinal.asc`)));
+ currentLang=versions.en?'en':Object.keys(versions)[0];emptyEditor.classList.add('hidden');editForm.classList.remove('hidden');renderEdit();
+}
+function renderEdit(){
+ topic.textContent=currentArticle.canonical_topic;articleTitle.value=versions[currentLang]?.title||'';
+ editLangTabs.innerHTML=Object.keys(versions).map(l=>`<button class="${l===currentLang?'active':''}" onclick="currentLang='${l}';renderEdit()">${l==='gu'?'ગુજરાતી':'English'}</button>`).join('');
+ factsEditor.innerHTML=(facts[currentLang]||[]).map((f,i)=>factHTML(f,i)).join('');
+ sectionsEditor.innerHTML=(sections[currentLang]||[]).map((s,i)=>sectionHTML(s,i)).join('');
+}
+function factHTML(f,i){return `<div class="item-editor" data-id="${f.id||''}"><div class="editor-row"><div class="field"><label>Label</label><input class="input f-label" value="${esc(f.label)}"></div><div class="field"><label>Value</label><input class="input f-value" value="${esc(f.value)}"></div></div><div class="editor-row"><div class="field"><label>Group</label><input class="input f-group" value="${esc(f.fact_group||'general')}"></div><div class="field"><label>Key</label><input class="input f-key" value="${esc(f.fact_key||'fact_'+i)}"></div></div><button class="button secondary danger" onclick="this.closest('.item-editor').remove()">Remove</button></div>`}
+function sectionHTML(s,i){return `<div class="item-editor" data-id="${s.id||''}"><div class="field"><label>Heading (optional)</label><input class="input s-heading" value="${esc(s.heading||'')}"></div><div class="field"><label>Body</label><textarea class="textarea s-body">${esc(s.body||'')}</textarea></div><button class="button secondary danger" onclick="this.closest('.item-editor').remove()">Remove</button></div>`}
+addFact.onclick=()=>factsEditor.insertAdjacentHTML('beforeend',factHTML({label:'',value:'',fact_group:'general',fact_key:'new_fact'},factsEditor.children.length));
+addSection.onclick=()=>sectionsEditor.insertAdjacentHTML('beforeend',sectionHTML({heading:'',body:''},sectionsEditor.children.length));
+saveBtn.onclick=async()=>{
+ try{
+  saveStatus.innerHTML='<span class="badge pending">SAVING</span>';
+  const factRows=[...factsEditor.children].map((el,i)=>({id:el.dataset.id||null,fact_group:el.querySelector('.f-group').value,fact_key:el.querySelector('.f-key').value,label:el.querySelector('.f-label').value,value:el.querySelector('.f-value').value,ordinal:i+1}));
+  const sectionRows=[...sectionsEditor.children].map((el,i)=>({id:el.dataset.id||null,heading:el.querySelector('.s-heading').value,body:el.querySelector('.s-body').value,ordinal:i+1}));
+  await rest('rpc/save_pandit_article_language',{method:'POST',body:JSON.stringify({p_article_id:currentArticle.id,p_language_code:currentLang,p_title:articleTitle.value,p_sections:sectionRows,p_facts:factRows,p_note:revisionNote.value||null})});
+  saveStatus.innerHTML='<span class="badge live">SAVED</span>';revisionNote.value='';await loadArticle(currentArticle.id);
+ }catch(e){saveStatus.innerHTML=`<span class="status bad">${esc(e.message)}</span>`}
+};
+previewBtn.onclick=()=>window.open('article.html?slug='+encodeURIComponent(currentArticle.slug),'_blank');
+checkEditor();
+</script></body></html>
