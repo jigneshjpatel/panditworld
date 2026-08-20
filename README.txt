@@ -42,3 +42,9 @@ are registered but the Gujarati text import is incomplete.
 For local testing, keep all files together and open index.html.
 For production hosting, deploy this folder to a normal static web host. The
 Supabase database/API remains the backend.
+
+VERSION 1.1
+- Shikshapatri uses 8 section navigation blocks.
+- Section click loads all shloks in that section.
+- Vachanamrut uses collapsible prakaran > individual Vachanamrut hierarchy.
+- Read Aloud reads visible pane blocks sequentially, highlights them, and requires a matching language voice.
